@@ -29,11 +29,18 @@ Changes to `hypersynthetic` and `hypersynthetic_macros`, which are released toge
   - A component that nothing uses is "function `Card` is never used", at its name. It
     used to be "fields `title` and `count` are never read" if it had props, and no
     warning at all if it had none.
-  - With clippy's `pedantic` group, a public component gets `must_use_candidate`, as
-    any public function that returns a value does. `#[must_use]` on the component
-    answers it: the attribute now goes on the function that `html!` calls.
+  - `#[must_use]` on a component now goes on the function that `html!` calls. A
+    component doesn't need one (see `HtmlFragment` below), and a bare `#[must_use]` on
+    it gets clippy's `double_must_use`.
   - In rustdoc a component's signature reads `fn Card(_: CardProps)`, where it was
     `fn Card(props: CardProps)`.
+- `HtmlFragment` is `#[must_use]`: a fragment that is built and dropped is a warning,
+  "unused `HtmlFragment` that must be used". That's `html! { … };` or `footer();` on a
+  line of its own, where the markup goes nowhere. `let _ = …` drops one on purpose.
+  With clippy's `pedantic` group, a public component or function that returns a
+  fragment no longer gets `must_use_candidate`. A bare `#[must_use]` written on one
+  for that lint is now clippy's `double_must_use`, on by default: remove it, or give
+  it a reason (`#[must_use = "…"]`).
 
 ### Added
 

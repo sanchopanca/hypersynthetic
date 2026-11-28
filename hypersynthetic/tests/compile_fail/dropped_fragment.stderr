@@ -1,0 +1,40 @@
+error: unused `hypersynthetic::HtmlFragment` that must be used
+  --> tests/compile_fail/dropped_fragment.rs:16:5
+   |
+16 |     html! { <p>"Hello"</p> };
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a fragment does nothing unless it's rendered or put in another
+note: the lint level is defined here
+  --> tests/compile_fail/dropped_fragment.rs:1:9
+   |
+ 1 | #![deny(unused_must_use)]
+   |         ^^^^^^^^^^^^^^^
+help: use `let _ = ...` to ignore the resulting value
+   |
+16 |     let _ = html! { <p>"Hello"</p> };;
+   |     +++++++                         +
+
+error: unused `hypersynthetic::HtmlFragment` that must be used
+  --> tests/compile_fail/dropped_fragment.rs:17:5
+   |
+17 |     footer();
+   |     ^^^^^^^^
+   |
+   = note: a fragment does nothing unless it's rendered or put in another
+help: use `let _ = ...` to ignore the resulting value
+   |
+17 |     let _ = footer();
+   |     +++++++
+
+error: unused `hypersynthetic::HtmlFragment` that must be used
+  --> tests/compile_fail/dropped_fragment.rs:18:5
+   |
+18 |     html! { <Card title="Hi" /> };
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a fragment does nothing unless it's rendered or put in another
+help: use `let _ = ...` to ignore the resulting value
+   |
+18 |     let _ = html! { <Card title="Hi" /> };;
+   |     +++++++                              +

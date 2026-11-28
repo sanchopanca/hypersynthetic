@@ -396,9 +396,11 @@ pub mod __private;
 /// }
 /// # fn main() {}
 /// ```
-/// Clippy's `must_use_candidate`, from its `pedantic` group, asks for `#[must_use]` on
-/// a public component, as on any public function that returns a value.
-/// `needless_pass_by_value`, from the same group, can say that a prop could be a
+/// A component doesn't need `#[must_use]`: [HtmlFragment] is a `#[must_use]` type, so
+/// clippy's `must_use_candidate` doesn't ask for it, and a bare `#[must_use]` on the
+/// component is clippy's `double_must_use`. One with a reason
+/// (`#[must_use = "…"]`) is fine. Clippy's `needless_pass_by_value`, from its
+/// `pedantic` group, can say that a prop could be a
 /// reference, as for any function, but not about `children`: the content between the
 /// tags is passed by value. A `children` that the component never uses is reported
 /// as an unused variable.
@@ -917,7 +919,12 @@ use std::sync::Arc;
 /// `get_attribute("id")`, [id()](ElementData::id) and `get_element_by_id` all see
 /// `ID="x"`, and the class list reads `Class="a"`. The names are stored and rendered
 /// as they're written, so SVG's `viewBox` keeps its capital letter.
+///
+/// A fragment that is built and dropped is a warning, as with any `#[must_use]` type:
+/// `html! { … };` or `footer();` on its own line does nothing. `let _ = …` drops one on
+/// purpose.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use = "a fragment does nothing unless it's rendered or put in another"]
 pub struct HtmlFragment(Arc<Vec<Node>>);
 
 /// A node in an [HtmlFragment].
