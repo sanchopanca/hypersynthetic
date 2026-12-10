@@ -409,6 +409,28 @@ pub mod __private;
 /// (`Title: &str`) gets two warnings about the setter generated for it, "method
 /// `Title` should have a snake case name" and the same for "variable `Title`".
 /// `#![allow(non_snake_case)]` in the module silences them.
+///
+/// Two lints can't be forbidden around a component: `dead_code` and `non_snake_case`.
+/// The code `#[component]` generates allows them where they don't apply to what you
+/// wrote (a component's name isn't snake case, and its props are only read through
+/// it), and nothing can allow a lint under a `forbid`. So `#![forbid(dead_code)]` in
+/// the crate, or in a module with a component, is error E0453 "allow(dead_code)
+/// incompatible with previous forbid" at `#[component]`. The same goes for
+/// `#![forbid(non_snake_case)]`, and for `#[forbid(non_snake_case)]` on the component
+/// itself. Forbidding the `unused` group, which has `dead_code` in it, is a
+/// warning for now, which says it will become an error. `deny` makes the lints errors
+/// just the same, and works:
+/// ```
+/// #![deny(dead_code, non_snake_case)]
+/// # use hypersynthetic::prelude::*;
+/// #[component]
+/// fn Banner(text: &str) -> HtmlFragment {
+///     html! { <aside>{text}</aside> }
+/// }
+/// # fn main() {
+/// #     let _ = html! { <Banner text="Hi" /> };
+/// # }
+/// ```
 pub use hypersynthetic_macros::component;
 
 /// The `html` macro allows to construct html fragments in Rust.
