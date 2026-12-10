@@ -32,8 +32,8 @@ impl Parse for Node {
         // element, the check for its closing tag below gets there first.
         if input.peek(Token![<]) && input.peek2(Token![/]) {
             let _: Token![<] = input.parse()?;
-            let _: Token![/] = input.parse()?;
-            let name: TagName = input.parse()?;
+            let slash: Token![/] = input.parse()?;
+            let name = TagName::parse_after(input, slash.span)?;
             reject_void_closing_tag(&name)?;
             return Err(name.error(format!(
                 "unexpected closing tag `</{name}>`: no `<{name}>` is open here"
@@ -41,8 +41,8 @@ impl Parse for Node {
         }
 
         if input.peek(Token![<]) {
-            let _: Token![<] = input.parse()?;
-            let tag_name: TagName = input.parse()?;
+            let opening: Token![<] = input.parse()?;
+            let tag_name = TagName::parse_after(input, opening.span)?;
 
             let mut attributes = Vec::new();
 
@@ -131,8 +131,8 @@ impl Parse for Node {
                 && (input.peek3(Ident::peek_any) || input.peek3(Token![::]))
             {
                 let _: Token![<] = input.parse()?;
-                let _: Token![/] = input.parse()?;
-                let closing_tag_name: TagName = input.parse()?;
+                let slash: Token![/] = input.parse()?;
+                let closing_tag_name = TagName::parse_after(input, slash.span)?;
                 reject_void_closing_tag(&closing_tag_name)?;
                 if !tag_name.is_closed_by(&closing_tag_name) {
                     Err(closing_tag_name
@@ -208,8 +208,26 @@ fn expect_word(input: ParseStream, word: &str) -> Result<()> {
     }
 }
 
-impl Parse for TagName {
-    fn parse(input: ParseStream) -> Result<Self> {
+impl TagName {
+    /// Parses the name of a tag, after its `<` or `</`: `opening` is the span of the
+    /// `<` or `/` just before the name.
+    ///
+    /// Whitespace ends a name, and tokens carry none, so their positions tell where it
+    /// is. They can be trusted only where the name was written in one place: a name
+    /// put together by `macro_rules!` (`<$name-icon>`) has parts from the macro and
+    /// parts from its call, whose positions say nothing about each other. Such a name
+    /// can still start right after its `<`, but the two won't touch: the `<` comes
+    /// from the macro, and `$name` from somewhere else.
+    fn parse_after(input: ParseStream, opening: Span) -> Result<Self> {
+        let positions_tell = whitespace_between(opening, input.span()) == Some(false);
+        // Whether there's whitespace between `before` and the next token, `None` when
+        // it can't be told
+        let gap_after = |before: Span| {
+            positions_tell
+                .then(|| whitespace_between(before, input.span()))
+                .flatten()
+        };
+
         // Element names can be Rust keywords (SVG's `<use>`), which a path can't
         // be, unless it's a path keyword followed by `::` (`crate::Card`)
         let is_path = input.peek(Ident) || input.peek(Token![::]) || input.peek2(Token![::]);
@@ -217,8 +235,11 @@ impl Parse for TagName {
             let mut path: Path = input.parse()?;
             // A path can't have a hyphen, so `My-widget` can't be a component's name,
             // whatever its first letter: it's a custom element's, as in HTML. The
-            // hyphens are read below, with the element names' rules
-            let is_custom_element = path.get_ident().is_some() && input.peek(Token![-]);
+            // hyphens are read below, with the element names' rules. `<My -x>` is
+            // `My` and an attribute, as `<x -b>` is
+            let is_custom_element = path.get_ident().is_some_and(|ident| {
+                input.peek(Token![-]) && gap_after(ident.span()) != Some(true)
+            });
             if is_path_pascal_case(&path) && !is_custom_element {
                 add_path_separators(&mut path);
                 return Ok(TagName::Component(path));
@@ -244,23 +265,55 @@ impl Parse for TagName {
         // The last token that went into the name
         let mut end = first_part.span();
 
-        // Custom elements have hyphens in their names: `<my-widget>`. A part can
-        // start with a digit, which makes it a number to Rust: `1`, `1st` (a suffix),
-        // `1_0`, `1e3`. Its text as written is the name's, and only has characters
-        // HTML allows in one.
-        while input.peek(Token![-]) {
-            let _: Token![-] = input.parse()?;
-            let (part, span) = if input.peek(LitInt) {
+        // Custom elements have hyphens in their names, and can have dots: `<my-widget>`,
+        // `<x-a.b>`. Whitespace before punctuation ends a name, as in HTML: `<x -b>` is
+        // the element `x` and the attribute `-b`, `<x-a .b>` the element `x-a` and the
+        // attribute `.b`.
+        //
+        // A part can start with a digit, which makes it a number to Rust: `1`, `1st`
+        // (a suffix), `1_0`, `1e3`, `1.5`. Its text as written is the name's, and only
+        // has characters HTML allows in one.
+        //
+        // Whitespace *after* punctuation isn't looked for, so `<x- a>` is `x-a`, where
+        // HTML has `x-` and an attribute. The same as attribute names, and for the same
+        // reason: in `<icon-$name>` from `macro_rules!`, the `<` and `icon` touch, but
+        // `$name` is written at the call, so the positions show a gap that isn't there.
+        // Where they can't tell (see `parse_after`), a hyphen still joins, as it did
+        // before positions were asked, and a dot doesn't.
+        let mut after_punctuation = false;
+        loop {
+            let (part, span) = if input.peek(Token![-]) || input.peek(Token![.]) {
+                let gap = if after_punctuation {
+                    Some(false)
+                } else {
+                    gap_after(end)
+                };
+                let joins = gap == Some(false) || (gap.is_none() && input.peek(Token![-]));
+                if !joins {
+                    break;
+                }
+                if input.peek(Token![-]) {
+                    let hyphen: Token![-] = input.parse()?;
+                    ("-".to_owned(), hyphen.span)
+                } else {
+                    let dot: Token![.] = input.parse()?;
+                    (".".to_owned(), dot.span)
+                }
+            // A word or a number only after punctuation: two of them in a row can't
+            // touch, they'd be one token
+            } else if after_punctuation && input.peek(LitInt) {
                 let number: LitInt = input.parse()?;
                 (number.to_string(), number.span())
-            } else if input.peek(LitFloat) {
+            } else if after_punctuation && input.peek(LitFloat) {
                 let number: LitFloat = input.parse()?;
                 (number.to_string(), number.span())
+            } else if after_punctuation && input.peek(Ident::peek_any) {
+                let word = input.call(Ident::parse_any)?;
+                (word.to_string(), word.span())
             } else {
-                let part = input.call(Ident::parse_any)?;
-                (part.to_string(), part.span())
+                break;
             };
-            name.push('-');
+            after_punctuation = part == "-" || part == ".";
             name.push_str(&part);
             end = span;
         }

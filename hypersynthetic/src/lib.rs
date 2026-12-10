@@ -451,9 +451,12 @@ pub use hypersynthetic_macros::component;
 ///    not an element: `<DIV>` looks for a component named `DIV`, and `</DIV>` doesn't
 ///    close a `<div>`. Start element names with a lowercase letter. A name with a hyphen
 ///    is the exception: a component's name can't have one, so `<My-widget>` is the
-///    custom element `my-widget`, as in HTML. Apart from that, the case of a name works
-///    as in HTML: a closing tag is matched to its opening tag ignoring ASCII case, and
-///    the element is rendered with the name in its opening tag.
+///    custom element `my-widget`, as in HTML. A custom element's name can also have
+///    digits and dots (`<my-1st-widget>`, `<x-icon.v2>`), and as in HTML whitespace
+///    ends it: `<x-icon .v2>` is the element `x-icon` with the attribute `.v2`.
+///    Apart from that, the case of a name works as in HTML: a closing tag is matched
+///    to its opening tag ignoring ASCII case, and the element is rendered with the
+///    name in its opening tag.
 ///    ```
 ///    # use hypersynthetic::html;
 ///    let svg = html! { <svg><foreignObject>"text"</foreignobject></svg> };

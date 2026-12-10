@@ -8,6 +8,12 @@ Changes to `hypersynthetic` and `hypersynthetic_macros`, which are released toge
 
 - Requires Rust 1.88 or newer (was 1.85): the fix below needs the positions of tokens,
   which the compiler gives to macros since 1.88.
+- A tag name ends where HTML ends it, and can have dots:
+  - `<x-a.b>` and `<x-1.5.2>` are the elements `x-a.b` and `x-1.5.2`. They used to be
+    `x-a` with an attribute `.b`, and `x-1.5` with an attribute `.2`, with no error.
+  - Whitespace before `-` or `.` ends the name: `<x -b>` is the element `x` with the
+    attribute `-b`, where it used to be the element `x-b`, and `<My -b>` is the
+    component `My`. Whitespace after a `-` still doesn't: `<x- a>` is `x-a`.
 - A closing tag of a void element is a compile error in `html!`: `<br></br>`,
   `<input></input>`. It's an error in HTML too, and browsers read `</br>` as a second
   `<br>`. In 0.10 it compiled and was rendered as written. Write `<br>` or `<br />`.
