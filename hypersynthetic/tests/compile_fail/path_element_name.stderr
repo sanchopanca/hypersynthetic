@@ -15,3 +15,15 @@ error: `::div` isn't a valid tag name: element names can't be paths, and compone
   |
 6 |     let _ = html! { <p><::div></::div></p> };
   |                         ^^^^^
+
+error: `ui::My-widget` isn't a valid tag name: element names can't be paths, and component names can't have a hyphen
+ --> tests/compile_fail/path_element_name.rs:7:22
+  |
+7 |     let _ = html! { <ui::My-widget /> };
+  |                      ^^^^^^^^^^^^^
+
+error: `ui::my-widget.v2` isn't a valid tag name: element names can't be paths, and component names can't have a hyphen
+ --> tests/compile_fail/path_element_name.rs:8:22
+  |
+8 |     let _ = html! { <ui::my-widget.v2 /> };
+  |                      ^^^^^^^^^^^^^^^^

@@ -12,7 +12,7 @@ use crate::{
         LiteralName, RegularAttribute,
     },
     nodes::{Component, Node, NodeCollection, Tag, TagName},
-    utils::{is_path_pascal_case, path_to_string},
+    utils::{extract_ident_from_path, is_path_pascal_case, path_to_string},
 };
 
 impl Parse for Node {
@@ -228,6 +228,7 @@ impl TagName {
                 .flatten()
         };
 
+        let start = input.span();
         // Element names can be Rust keywords (SVG's `<use>`), which a path can't
         // be, unless it's a path keyword followed by `::` (`crate::Card`)
         let is_path = input.peek(Ident) || input.peek(Token![::]) || input.peek2(Token![::]);
@@ -237,10 +238,9 @@ impl TagName {
             // whatever its first letter: it's a custom element's, as in HTML. The
             // hyphens are read below, with the element names' rules. `<My -x>` is
             // `My` and an attribute, as `<x -b>` is
-            let is_custom_element = path.get_ident().is_some_and(|ident| {
-                input.peek(Token![-]) && gap_after(ident.span()) != Some(true)
-            });
-            if is_path_pascal_case(&path) && !is_custom_element {
+            let last = extract_ident_from_path(&path).span();
+            let hyphen_follows = input.peek(Token![-]) && gap_after(last) != Some(true);
+            if is_path_pascal_case(&path) && !hyphen_follows {
                 add_path_separators(&mut path);
                 return Ok(TagName::Component(path));
             }
@@ -248,75 +248,32 @@ impl TagName {
             match path.get_ident() {
                 Some(ident) => ident.clone(),
                 None => {
-                    return Err(syn::Error::new_spanned(
-                        &path,
-                        format!(
-                            "`{}` isn't a valid tag name: element names can't be paths, \
-                             and component names start with an uppercase letter",
-                            path_to_string(&path)
-                        ),
-                    ));
+                    // The rest of the name too, so that the error shows all of it:
+                    // `ui::My-widget`, not `ui::My` or `-widget`
+                    let path_name = path_to_string(&path);
+                    let mut name = path_name.clone();
+                    let end = read_rest_of_name(input, &mut name, last, gap_after)?;
+                    let reason = if hyphen_follows {
+                        "component names can't have a hyphen"
+                    } else {
+                        "component names start with an uppercase letter"
+                    };
+                    let message = format!(
+                        "`{name}` isn't a valid tag name: element names can't be paths, \
+                         and {reason}"
+                    );
+                    return Err(if name == path_name {
+                        syn::Error::new_spanned(&path, message)
+                    } else {
+                        LiteralName::new(&name, start, end).error(message)
+                    });
                 }
             }
         } else {
             input.call(Ident::parse_any)?
         };
         let mut name = first_part.to_string();
-        // The last token that went into the name
-        let mut end = first_part.span();
-
-        // Custom elements have hyphens in their names, and can have dots: `<my-widget>`,
-        // `<x-a.b>`. Whitespace before punctuation ends a name, as in HTML: `<x -b>` is
-        // the element `x` and the attribute `-b`, `<x-a .b>` the element `x-a` and the
-        // attribute `.b`.
-        //
-        // A part can start with a digit, which makes it a number to Rust: `1`, `1st`
-        // (a suffix), `1_0`, `1e3`, `1.5`. Its text as written is the name's, and only
-        // has characters HTML allows in one.
-        //
-        // Whitespace *after* punctuation isn't looked for, so `<x- a>` is `x-a`, where
-        // HTML has `x-` and an attribute. The same as attribute names, and for the same
-        // reason: in `<icon-$name>` from `macro_rules!`, the `<` and `icon` touch, but
-        // `$name` is written at the call, so the positions show a gap that isn't there.
-        // Where they can't tell (see `parse_after`), a hyphen still joins, as it did
-        // before positions were asked, and a dot doesn't.
-        let mut after_punctuation = false;
-        loop {
-            let (part, span) = if input.peek(Token![-]) || input.peek(Token![.]) {
-                let gap = if after_punctuation {
-                    Some(false)
-                } else {
-                    gap_after(end)
-                };
-                let joins = gap == Some(false) || (gap.is_none() && input.peek(Token![-]));
-                if !joins {
-                    break;
-                }
-                if input.peek(Token![-]) {
-                    let hyphen: Token![-] = input.parse()?;
-                    ("-".to_owned(), hyphen.span)
-                } else {
-                    let dot: Token![.] = input.parse()?;
-                    (".".to_owned(), dot.span)
-                }
-            // A word or a number only after punctuation: two of them in a row can't
-            // touch, they'd be one token
-            } else if after_punctuation && input.peek(LitInt) {
-                let number: LitInt = input.parse()?;
-                (number.to_string(), number.span())
-            } else if after_punctuation && input.peek(LitFloat) {
-                let number: LitFloat = input.parse()?;
-                (number.to_string(), number.span())
-            } else if after_punctuation && input.peek(Ident::peek_any) {
-                let word = input.call(Ident::parse_any)?;
-                (word.to_string(), word.span())
-            } else {
-                break;
-            };
-            after_punctuation = part == "-" || part == ".";
-            name.push_str(&part);
-            end = span;
-        }
+        let end = read_rest_of_name(input, &mut name, first_part.span(), gap_after)?;
         let name = LiteralName::new(&name, first_part.span(), end);
 
         // An HTML tag name starts with an ASCII letter: a browser shows `<_foo>` as
@@ -333,6 +290,71 @@ impl TagName {
         }
         Ok(TagName::Element(name))
     }
+}
+
+/// Reads the rest of a tag name after its first part, which ends at `end`, onto
+/// `name`, and returns where the name ends now. `gap_after` says whether there's
+/// whitespace between a token and the next, `None` where it can't be told (see
+/// `TagName::parse_after`).
+///
+/// Custom elements have hyphens in their names, and can have dots: `<my-widget>`,
+/// `<x-a.b>`. Whitespace before punctuation ends a name, as in HTML: `<x -b>` is the
+/// element `x` and the attribute `-b`, `<x-a .b>` the element `x-a` and the attribute
+/// `.b`.
+///
+/// A part can start with a digit, which makes it a number to Rust: `1`, `1st` (a
+/// suffix), `1_0`, `1e3`, `1.5`. Its text as written is the name's, and only has
+/// characters HTML allows in one.
+///
+/// Whitespace *after* punctuation isn't looked for, so `<x- a>` is `x-a`, where HTML
+/// has `x-` and an attribute. The same as attribute names, and for the same reason: in
+/// `<icon-$name>` from `macro_rules!`, the `<` and `icon` touch, but `$name` is written
+/// at the call, so the positions show a gap that isn't there. Where they can't tell, a
+/// hyphen still joins, as it did before positions were asked, and a dot doesn't.
+fn read_rest_of_name(
+    input: ParseStream,
+    name: &mut String,
+    mut end: Span,
+    gap_after: impl Fn(Span) -> Option<bool>,
+) -> Result<Span> {
+    let mut after_punctuation = false;
+    loop {
+        let (part, span) = if input.peek(Token![-]) || input.peek(Token![.]) {
+            let gap = if after_punctuation {
+                Some(false)
+            } else {
+                gap_after(end)
+            };
+            let joins = gap == Some(false) || (gap.is_none() && input.peek(Token![-]));
+            if !joins {
+                break;
+            }
+            if input.peek(Token![-]) {
+                let hyphen: Token![-] = input.parse()?;
+                ("-".to_owned(), hyphen.span)
+            } else {
+                let dot: Token![.] = input.parse()?;
+                (".".to_owned(), dot.span)
+            }
+        // A word or a number only after punctuation: two of them in a row can't
+        // touch, they'd be one token
+        } else if after_punctuation && input.peek(LitInt) {
+            let number: LitInt = input.parse()?;
+            (number.to_string(), number.span())
+        } else if after_punctuation && input.peek(LitFloat) {
+            let number: LitFloat = input.parse()?;
+            (number.to_string(), number.span())
+        } else if after_punctuation && input.peek(Ident::peek_any) {
+            let word = input.call(Ident::parse_any)?;
+            (word.to_string(), word.span())
+        } else {
+            break;
+        };
+        after_punctuation = part == "-" || part == ".";
+        name.push_str(&part);
+        end = span;
+    }
+    Ok(end)
 }
 
 /// Writes a component's type arguments the way an expression needs them:

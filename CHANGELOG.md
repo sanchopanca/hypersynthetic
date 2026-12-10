@@ -106,6 +106,10 @@ Changes to `hypersynthetic` and `hypersynthetic_macros`, which are released toge
 - Void elements never get a closing tag when rendered: `ElementData::new("br")` rendered
   `<br></br>`, which browsers show as two line breaks, and now renders `<br>`. Children
   added to a void element aren't rendered.
+- A hyphenated name after a path, as in `<ui::My-widget>`, is "`ui::My-widget` isn't a
+  valid tag name: element names can't be paths, and component names can't have a
+  hyphen". It used to be "invalid prop name `-widget`", or with a lowercase name
+  "`ui::my` isn't a valid tag name", about half of it.
 - A closing tag with nothing to close, as in `<p>"text"</p></div>`, says so: "unexpected
   closing tag `</div>`: no `<div>` is open here". It used to be "expected ident".
 - `disabled={Some(false)}` rendered `disabled="false"`, which disables: on boolean
