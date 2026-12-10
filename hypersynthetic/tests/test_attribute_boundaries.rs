@@ -118,3 +118,22 @@ fn test_names_put_together_by_macro_rules() {
     );
     assert_eq!(field!(data, id, required, false).to_string(), "");
 }
+
+// Through a path, a macro can be used above the place it's written. `$prefix` is then
+// earlier in the file than the `-` after it, in order, with lines between them.
+#[test]
+fn test_names_put_together_by_a_macro_written_below() {
+    assert_eq!(
+        later::field!(data, id).to_string(),
+        "<input data-id=\"v\" data:id=\"w\" />"
+    );
+}
+
+mod later {
+    macro_rules! field {
+        ($prefix:ident, $suffix:ident) => {
+            hypersynthetic::html! { <input $prefix-$suffix="v" $prefix:$suffix="w" /> }
+        };
+    }
+    pub(crate) use field;
+}

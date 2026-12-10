@@ -55,7 +55,7 @@ impl Parse for Node {
             let mut seen_for = false;
             while !end_of_tag {
                 let attribute_span = input.span();
-                let attribute: Attribute = input.parse()?;
+                let attribute = Attribute::parse_in_tag(input, opening.span)?;
                 match attribute {
                     Attribute::If(_) if seen_if => {
                         return Err(syn::Error::new(
@@ -642,8 +642,9 @@ fn reject_children_attribute(props: &[Attribute]) -> Result<()> {
     }
 }
 
-impl Parse for Attribute {
-    fn parse(input: ParseStream) -> Result<Self> {
+impl Attribute {
+    /// Parses an attribute of the tag whose `<` is at `opening`.
+    fn parse_in_tag(input: ParseStream, opening: Span) -> Result<Self> {
         if input.peek(Token![:]) {
             if input.peek2(Token![for]) {
                 let _: Token![:] = input.parse()?;
@@ -663,7 +664,7 @@ impl Parse for Attribute {
                 return Ok(Attribute::If(content.parse()?));
             }
         }
-        let name: AttrName = input.parse()?;
+        let name = AttrName::parse_in_tag(input, opening)?;
 
         // If the next token is '=', then expect a value. Otherwise, no value.
         let value = if input.peek(Token![=]) {
@@ -680,8 +681,9 @@ impl Parse for Attribute {
     }
 }
 
-impl Parse for AttrName {
-    fn parse(input: ParseStream) -> Result<Self> {
+impl AttrName {
+    /// Parses an attribute's name, in the tag whose `<` is at `opening`.
+    fn parse_in_tag(input: ParseStream, opening: Span) -> Result<Self> {
         if input.peek(Brace) {
             let content_brackets;
             braced!(content_brackets in input);
@@ -698,7 +700,7 @@ impl Parse for AttrName {
         // and so does punctuation that doesn't touch the word (see `starts_new_attribute`)
         let mut word: Option<Span> = None;
         loop {
-            if word.is_some_and(|word| starts_new_attribute(input, word)) {
+            if word.is_some_and(|word| starts_new_attribute(input, word, opening)) {
                 break;
             }
             let next = input.span();
@@ -755,7 +757,14 @@ impl Parse for AttrName {
 /// Whether the punctuation after `word` starts the next attribute, like `:if` in
 /// `<input disabled :if={show} />`, instead of continuing the name, like `:click` in
 /// `x-on:click`. The tokens are the same in both; only whitespace tells them apart.
-fn starts_new_attribute(input: ParseStream, word: Span) -> bool {
+///
+/// `opening` is the tag's `<`. Everything written in the same place as the tag comes
+/// after it in the file. A word that comes before it was written somewhere else: in
+/// `$prefix-id` from a `macro_rules!` macro that is used above the place it's written
+/// (through a path), `$prefix` is at the call, and the `-` further down, in the macro.
+/// The positions of the two are then in order, with lines between them, and say
+/// nothing about whitespace.
+fn starts_new_attribute(input: ParseStream, word: Span, opening: Span) -> bool {
     let is_name_punctuation = input.peek(Token![-])
         || input.peek(Token![:])
         || input.peek(Token![@])
@@ -763,7 +772,8 @@ fn starts_new_attribute(input: ParseStream, word: Span) -> bool {
     if !is_name_punctuation {
         return false;
     }
-    match whitespace_between(word, input.span()) {
+    let written_with_the_tag = whitespace_between(opening, word).is_some();
+    match whitespace_between(word, input.span()).filter(|_| written_with_the_tag) {
         Some(whitespace) => whitespace,
         // Without positions, what can be told from the tokens: `@` only ever starts
         // a name, and `:if={…}` and `:for={…}` are the pseudo-attributes

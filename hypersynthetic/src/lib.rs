@@ -660,7 +660,10 @@ pub use hypersynthetic_macros::component;
 /// # Attribute names
 /// Names can contain `-`, `:`, `@` and `.`, and start with them, as htmx and Alpine.js
 /// need: `hx-on::after-request`, `@click.outside`, `:class`. As in HTML, whitespace
-/// ends a name: `x-on:click` is one attribute, and `x-data :class` is two.
+/// ends a name: `x-on:click` is one attribute, and `x-data :class` is two. Whitespace
+/// *after* `-`, `:`, `@` or `.` doesn't, so that a name put together by `macro_rules!`
+/// (`data-$name`) stays whole: `data- x` is `data-x`, where HTML has two attributes.
+/// Tag names follow the same rule.
 /// ```
 /// # use hypersynthetic::html;
 /// let div = html! {
