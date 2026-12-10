@@ -244,7 +244,6 @@ fn set_string_prop(
             match #builder {
                 #builder_var => {
                     let #value_var = {
-                        #[allow(unused_imports)]
                         use ::hypersynthetic::__private::{
                             LiteralAsGiven as _, LiteralForOther as _, LiteralForString as _,
                         };
@@ -263,7 +262,6 @@ fn set_string_prop(
                 match (#builder, &mut ::std::option::Option::Some(#format)) {
                     (#builder_var, #source_var) => {
                         let #value_var = {
-                            #[allow(unused_imports)]
                             use ::hypersynthetic::__private::{
                                 InterpolatedAsGiven as _, InterpolatedForStr as _,
                                 InterpolatedForOther as _,
@@ -320,7 +318,6 @@ fn generate_attribute(attr: &RegularAttribute, target: &Ident) -> TokenStream2 {
             let attribute_value = Ident::new("attribute_value", expr.span());
             quote! {
                 {
-                    #[allow(unused_imports)]
                     use ::hypersynthetic::__private::{
                         RenderBool as _, RenderDisplay as _, RenderOption as _,
                     };
@@ -344,9 +341,12 @@ fn render_expression(expr: &syn::Expr, escape: bool, target: &Ident) -> TokenStr
     // Errors about the method (e.g. the value isn't Display) are reported at its
     // name, so give it the expression's span
     let render = Ident::new("render", expr.span());
+    // Only one of the traits is used, depending on the value's type, and the others
+    // aren't reported: rustc doesn't lint code that belongs to another crate's macro.
+    // The same goes for every `use` in this file. No `#[allow(unused_imports)]` then:
+    // it would be an error in a crate that has `#![forbid(unused_imports)]`.
     quote! {
         {
-            #[allow(unused_imports)]
             use ::hypersynthetic::__private::{
                 RenderDisplay as _, RenderFragment as _, RenderOption as _,
             };

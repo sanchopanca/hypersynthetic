@@ -84,6 +84,10 @@ Changes to `hypersynthetic` and `hypersynthetic_macros`, which are released toge
 
 ### Fixed
 
+- `html!` compiles in a crate with `#![forbid(unused_imports)]`. A `{value}`, an
+  `attr={value}` or a string prop in a template was error E0453, "allow(unused_imports)
+  incompatible with previous forbid": the generated code allowed the lint, which a
+  `forbid` doesn't let anything do.
 - An attribute without a value swallowed the next one if its name started with `:`, `@`
   or `.`: `<button disabled :if={show}>` rendered `<button disabled:if="false">`,
   ignoring the condition, and `<button disabled @click="go()">` rendered
