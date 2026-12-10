@@ -58,6 +58,8 @@ Changes to `hypersynthetic` and `hypersynthetic_macros`, which are released toge
   is the element `my-widget`, and `</My-widget>` closes `<my-widget>`. A component's
   name can't have a hyphen, so there's nothing else it could be. They used to fail with
   "invalid prop name `-widget`" and "expected closing tag `my-widget`, found `My`".
+- A part of a custom element's name after a hyphen can start with a digit, as in HTML:
+  `<x-1>`, `<my-1st-widget>`. They used to fail with "expected ident".
 - A string in the template sets a `&str` prop and a `String` prop alike:
   `<Card title="Hello {name}" />` works with `title: &str`, and `<Card title="Hello" />`
   with `title: String`. They used to fail with "expected `&str`, found `String`" and

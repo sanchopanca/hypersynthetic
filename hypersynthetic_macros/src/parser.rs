@@ -1,6 +1,6 @@
 use proc_macro2::{Group, Span, TokenStream as TokenStream2, TokenTree};
 use syn::{
-    Expr, Ident, LitInt, LitStr, Pat, Path, Result, Token, braced,
+    Expr, Ident, LitFloat, LitInt, LitStr, Pat, Path, Result, Token, braced,
     ext::IdentExt,
     parse::{Parse, ParseStream},
     token::Brace,
@@ -244,13 +244,25 @@ impl Parse for TagName {
         // The last token that went into the name
         let mut end = first_part.span();
 
-        // Custom elements have hyphens in their names: `<my-widget>`
+        // Custom elements have hyphens in their names: `<my-widget>`. A part can
+        // start with a digit, which makes it a number to Rust: `1`, `1st` (a suffix),
+        // `1_0`, `1e3`. Its text as written is the name's, and only has characters
+        // HTML allows in one.
         while input.peek(Token![-]) {
             let _: Token![-] = input.parse()?;
-            let part = input.call(Ident::parse_any)?;
+            let (part, span) = if input.peek(LitInt) {
+                let number: LitInt = input.parse()?;
+                (number.to_string(), number.span())
+            } else if input.peek(LitFloat) {
+                let number: LitFloat = input.parse()?;
+                (number.to_string(), number.span())
+            } else {
+                let part = input.call(Ident::parse_any)?;
+                (part.to_string(), part.span())
+            };
             name.push('-');
-            name.push_str(&part.to_string());
-            end = part.span();
+            name.push_str(&part);
+            end = span;
         }
         let name = LiteralName::new(&name, first_part.span(), end);
 

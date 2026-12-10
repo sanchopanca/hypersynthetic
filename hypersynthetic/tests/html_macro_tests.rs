@@ -709,6 +709,23 @@ fn test_custom_elements() {
     );
 }
 
+// A part after a hyphen can start with a digit: to Rust it's a number, not a word
+#[test]
+fn test_custom_elements_with_digits() {
+    let result = html! {
+        <x-1>
+            <my-1st-widget />
+            <x-1_0></x-1_0>
+            <x-2d />
+        </x-1>
+    };
+
+    assert_eq!(
+        result.to_string(),
+        "<x-1><my-1st-widget></my-1st-widget><x-1_0></x-1_0><x-2d></x-2d></x-1>"
+    );
+}
+
 #[test]
 fn test_keyword_tag_names() {
     let result = html! {
