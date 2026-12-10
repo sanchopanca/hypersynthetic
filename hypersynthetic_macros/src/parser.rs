@@ -34,7 +34,11 @@ impl Parse for Node {
             let _: Token![<] = input.parse()?;
             let slash: Token![/] = input.parse()?;
             let name = TagName::parse_after(input, slash.span)?;
-            reject_void_closing_tag(&name)?;
+            // `</BR>` too: a component's name, but with nothing open it can only
+            // have been meant for a `<br>`
+            if let Some(written) = void_element_name(&name) {
+                return Err(name.error(void_closing_tag(&written)));
+            }
             return Err(name.error(format!(
                 "unexpected closing tag `</{name}>`: no `<{name}>` is open here"
             )));
@@ -164,7 +168,10 @@ impl Parse for Node {
                     })
                 }
             } else if input.is_empty() {
-                Err(tag_name.error(format!("unclosed `<{tag_name}>`")))
+                Err(tag_name.error(format!(
+                    "unclosed `<{tag_name}>`{}",
+                    void_component_note(&tag_name)
+                )))
             } else {
                 Err(input.error(format!(
                     "expected a string, `{{expression}}`, a tag, or `</{tag_name}>`"
@@ -418,10 +425,17 @@ fn mismatched_closing_tag(open: &TagName, closing: &TagName) -> String {
     {
         let closing = ident.to_string();
         if is_void_element(&closing) && !open.to_string().eq_ignore_ascii_case(&closing) {
-            return void_closing_tag(&closing.to_ascii_lowercase(), &closing);
+            return void_closing_tag(&closing);
         }
     }
-    format!("expected closing tag `{open}`, found `{closing}`")
+    // `<Br>"x"</BR>` was meant to close the component: the note about the void
+    // element is for a `<BR>` that wasn't closed at all
+    let note = if closing.to_string().eq_ignore_ascii_case(&open.to_string()) {
+        String::new()
+    } else {
+        void_component_note(open)
+    };
+    format!("expected closing tag `{open}`, found `{closing}`{note}")
 }
 
 /// `</br>` closes nothing: a void element ended with its own tag. It's an error in
@@ -430,8 +444,7 @@ fn mismatched_closing_tag(open: &TagName, closing: &TagName) -> String {
 fn reject_void_closing_tag(tag_name: &TagName) -> Result<()> {
     match tag_name {
         TagName::Element(name) if is_void_element(&name.value()) => {
-            let name = name.value();
-            Err(tag_name.error(void_closing_tag(&name, &name)))
+            Err(tag_name.error(void_closing_tag(&name.value())))
         }
         _ => Ok(()),
     }
@@ -439,8 +452,35 @@ fn reject_void_closing_tag(tag_name: &TagName) -> Result<()> {
 
 /// The error for `</closing>`, written where nothing is open but the void element
 /// `<element>`, which has no closing tag.
-fn void_closing_tag(element: &str, closing: &str) -> String {
-    format!("`<{element}>` is a void element, so it has no closing tag: remove `</{closing}>`")
+fn void_closing_tag(closing: &str) -> String {
+    format!(
+        "`<{}>` is a void element, so it has no closing tag: remove `</{closing}>`",
+        closing.to_ascii_lowercase()
+    )
+}
+
+/// The tag's name as written, if it's a void element's in any case: `br`, `bR`, and
+/// `BR`, which is a component's name.
+fn void_element_name(tag_name: &TagName) -> Option<String> {
+    let name = match tag_name {
+        TagName::Element(name) => name.value(),
+        TagName::Component(path) => path.get_ident()?.to_string(),
+    };
+    is_void_element(&name).then_some(name)
+}
+
+/// For an error about a tag that isn't closed: if it's a component named like a void
+/// element (`<BR>`), it was probably meant to be the element, which needs no closing
+/// tag. A component named `BR` can exist, so it's only a note on the error.
+fn void_component_note(open: &TagName) -> String {
+    match (open, void_element_name(open)) {
+        (TagName::Component(_), Some(name)) => format!(
+            ". `{name}` starts with an uppercase letter, which makes it a component, and a \
+             component needs a closing tag. For the void element, write `<{}>`",
+            name.to_ascii_lowercase()
+        ),
+        _ => String::new(),
+    }
 }
 
 /// The language of an element whose content is JavaScript or CSS, not HTML: browsers

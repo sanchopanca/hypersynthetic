@@ -22,8 +22,32 @@ error: `<img>` is a void element, so it has no closing tag: remove `</img>`
 9 |     let _ = html! { <p><img src="a.png"></img></p> };
   |                                           ^^^
 
-error: `<bR>` is a void element, so it has no closing tag: remove `</bR>`
+error: `<br>` is a void element, so it has no closing tag: remove `</bR>`
   --> tests/compile_fail/void_element_closing_tag.rs:11:27
    |
 11 |     let _ = html! { <bR></bR> };
    |                           ^^
+
+error: `<br>` is a void element, so it has no closing tag: remove `</BR>`
+  --> tests/compile_fail/void_element_closing_tag.rs:14:23
+   |
+14 |     let _ = html! { </BR> };
+   |                       ^^
+
+error: `<img>` is a void element, so it has no closing tag: remove `</Img>`
+  --> tests/compile_fail/void_element_closing_tag.rs:15:36
+   |
+15 |     let _ = html! { <p>"text"</p></Img> };
+   |                                    ^^^
+
+error: expected closing tag `BR`, found `p`. `BR` starts with an uppercase letter, which makes it a component, and a component needs a closing tag. For the void element, write `<br>`
+  --> tests/compile_fail/void_element_closing_tag.rs:17:30
+   |
+17 |     let _ = html! { <p><BR></p> };
+   |                              ^
+
+error: unclosed `<Hr>`. `Hr` starts with an uppercase letter, which makes it a component, and a component needs a closing tag. For the void element, write `<hr>`
+  --> tests/compile_fail/void_element_closing_tag.rs:18:22
+   |
+18 |     let _ = html! { <Hr> };
+   |                      ^^

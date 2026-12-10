@@ -110,6 +110,10 @@ Changes to `hypersynthetic` and `hypersynthetic_macros`, which are released toge
   valid tag name: element names can't be paths, and component names can't have a
   hyphen". It used to be "invalid prop name `-widget`", or with a lowercase name
   "`ui::my` isn't a valid tag name", about half of it.
+- A void element's name written as a component's, like `<BR>`, says what it is where
+  it's left unclosed: "expected closing tag `BR`, found `p`. `BR` starts with an
+  uppercase letter, which makes it a component, and a component needs a closing tag.
+  For the void element, write `<br>`".
 - A closing tag with nothing to close, as in `<p>"text"</p></div>`, says so: "unexpected
   closing tag `</div>`: no `<div>` is open here". It used to be "expected ident".
 - `disabled={Some(false)}` rendered `disabled="false"`, which disables: on boolean
